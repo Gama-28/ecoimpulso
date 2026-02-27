@@ -1,0 +1,85 @@
+:root {
+  --eco-verde: #2d6a4f;
+  --eco-claro: #d8f3dc;
+  --eco-tierra: #40916c;
+  --eco-fondo: #f8f9fa;
+}
+
+body {
+  background-color: var(--eco-fondo);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.card {
+  border: none;
+  border-radius: 15px;
+  transition: transform 0.3s ease;
+}
+
+.card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important;
+}
+
+.btn-eco {
+  background-color: var(--eco-verde);
+  color: white;
+  border-radius: 25px;
+  padding: 10px 25px;
+}
+
+.btn-eco:hover {
+  background-color: var(--eco-tierra);
+  color: white;
+}
+
+/* ==========================================================
+   ESTILOS PARA EL NAVBAR Y DROPDOWN (ECOIMPULSO)
+   ========================================================== */
+
+/* Redondeado y sombra del menú desplegable */
+.dropdown-menu {
+    border-radius: 15px !important; /* Más redondeado para verse moderno */
+    min-width: 220px;
+    border: none !important;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.1) !important; /* Sombra suave */
+}
+
+/* Espaciado de los elementos internos */
+.dropdown-item {
+    padding: 12px 20px;
+    border-radius: 10px;
+    margin: 0 5px; /* Pequeño margen para que no toquen las orillas */
+    transition: all 0.2s ease-in-out;
+    font-weight: 500;
+}
+
+/* Efecto al pasar el mouse (Hovers) */
+.dropdown-item:hover {
+    background-color: #e8f5e9 !important; /* Verde muy clarito */
+    color: #1b4332 !important; /* Tu verde oscuro institucional */
+    transform: translateX(5px); /* Pequeño movimiento a la derecha */
+}
+
+/* Estilo para el separador */
+.dropdown-divider {
+    opacity: 0.1;
+}
+
+/* Colores institucionales para el carrusel */
+:root {
+  --swiper-theme-color: #1b4332;
+  --swiper-navigation-size: 25px;
+}
+
+.swiper-pagination-bullet-active {
+  background: #1b4332 !important;
+}
+
+.swiper-button-next, .swiper-button-prev {
+  background: white;
+  width: 40px !important;
+  height: 40px !important;
+  border-radius: 50%;
+  box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+}

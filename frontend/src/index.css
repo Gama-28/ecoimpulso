@@ -1,0 +1,34 @@
+:root {
+  --eco-verde: #2d6a4f;
+  --eco-claro: #d8f3dc;
+  --eco-tierra: #40916c;
+  --eco-fondo: #f8f9fa;
+}
+
+body {
+  background-color: var(--eco-fondo);
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+}
+
+.card {
+  border: none;
+  border-radius: 15px;
+  transition: transform 0.3s ease;
+}
+
+.card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 10px 20px rgba(0,0,0,0.1) !important;
+}
+
+.btn-eco {
+  background-color: var(--eco-verde);
+  color: white;
+  border-radius: 25px;
+  padding: 10px 25px;
+}
+
+.btn-eco:hover {
+  background-color: var(--eco-tierra);
+  color: white;
+}
