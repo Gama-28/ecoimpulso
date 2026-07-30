@@ -4,9 +4,16 @@ const { obtenerTodasActividades, sumarPuntosUsuario } = require("../models/activ
 // 1. Asegúrate de que el nombre sea EXACTO
 const listarActividades = async (req, res) => {
   try {
-    const actividades = await obtenerTodasActividades();
-    res.json(actividades);
+    // 🔍 Filtramos: Solo traemos las que están 'disponible' o no tienen estado definido
+    const query = `
+      SELECT * FROM actividades 
+      WHERE estado = 'disponible' OR estado IS NULL 
+      ORDER BY id_actividad DESC
+    `;
+    const result = await db.query(query);
+    res.json(result.rows);
   } catch (error) {
+    console.error("Error en listarActividades:", error);
     res.status(500).json({ message: "Error al cargar actividades" });
   }
 };
@@ -29,36 +36,53 @@ const enviarEvidencia = async (req, res) => {
 
 // El Admin valida y entrega puntos
 const validarActividad = async (req, res) => {
-  const { id_evidencia, estado, puntos, id_usuario } = req.body;
+  // 1. PRIMERO VEMOS QUÉ LLEGA (Esto es vital)
+  console.log("--- DATOS RECIBIDOS DEL FRONTEND ---");
+  console.log("ID Evidencia:", req.body.id_evidencia);
+  console.log("ID Usuario:", req.body.id_usuario);
+  console.log("Puntos:", req.body.puntos);
+  console.log("Estado:", req.body.estado);
+  console.log("------------------------------------");
+
+  const { id_evidencia, id_usuario, puntos, estado } = req.body;
 
   try {
+    // 2. VALIDACIÓN PREVIA: Si falta algo, detenemos todo antes de tocar la DB
+    if (!id_evidencia || !id_usuario || !estado) {
+      console.error("❌ ERROR: Faltan datos esenciales en el req.body");
+      return res.status(400).json({ message: "Faltan datos (id_evidencia, id_usuario o estado)" });
+    }
+
     await db.query("BEGIN");
 
-    // 1. Cambiar estado de la evidencia para que salga de pendientes
-    await db.query("UPDATE evidencias SET estado = $1 WHERE id_evidencia = $2", [estado, id_evidencia]);
+    // 3. ACTUALIZAR EVIDENCIA
+    const resEv = await db.query(
+      "UPDATE evidencias SET estado = $1 WHERE id_evidencia = $2 RETURNING id_actividad",
+      [estado, id_evidencia]
+    );
 
-// Dentro de tu función validarActividad en el Backend
-if (estado === 'aprobado') {
-    // 1. Sumar puntos al perfil del alumno (lo que ya hace el confeti)
-    await db.query("UPDATE usuarios SET puntos_totales = puntos_totales + $1 WHERE id = $2", [puntos, id_usuario]);
-    
-    // 2. ACTUALIZAR LA INSCRIPCIÓN
-    // Este es el switch que cambia el color de GRIS a VERDE en tu panel
-    await db.query(`
-        UPDATE inscripciones 
-        SET completada = true 
-        WHERE id_usuario = $1 AND id_actividad = (
-            SELECT id_actividad FROM evidencias WHERE id_evidencia = $2
-        )
-    `, [id_usuario, id_evidencia]);
-}
+    if (resEv.rowCount === 0) throw new Error("Evidencia no encontrada");
+    const id_actividad = resEv.rows[0].id_actividad;
+
+    if (estado === 'aprobado') {
+      // 4. ACTUALIZAR PUNTOS
+      await db.query("UPDATE usuarios SET puntos_totales = puntos_totales + $1 WHERE id = $2", [puntos || 0, id_usuario]);
+      
+      // 5. ACTUALIZAR INSCRIPCIÓN
+      await db.query("UPDATE inscripciones SET completada = true WHERE id_usuario = $1 AND id_actividad = $2", [id_usuario, id_actividad]);
+
+      // 6. FINALIZAR ACTIVIDAD
+      await db.query("UPDATE actividades SET estado = 'finalizada' WHERE id_actividad = $1", [id_actividad]);
+    }
 
     await db.query("COMMIT");
-    res.json({ message: `Actividad ${estado} con éxito.` });
+    console.log("✅ TODO SALIÓ BIEN");
+    res.json({ message: "Éxito total" });
+
   } catch (error) {
     await db.query("ROLLBACK");
-    console.error("Error al validar:", error);
-    res.status(500).json({ message: "Error al validar" });
+    console.error("❌ ERROR DE POSTGRES:", error.message);
+    res.status(500).json({ error: error.message });
   }
 };
 
@@ -111,32 +135,97 @@ const crearNuevaActividad = async (req, res) => {
       limite_participantes, fecha_publicacion, hora_actividad, lugar, personas_por_equipo 
     } = req.body;
 
-    const query = `
-      INSERT INTO actividades (titulo, descripcion, puntos_recompensa, modalidad, limite_participantes, fecha_publicacion, hora_actividad, lugar, personas_por_equipo) 
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`;
-    
+    // 1. Extraemos el ID del administrador que está logueado
+    const id_admin = req.usuarioId; 
+
+    // Agrega 'disponible' al final de los valores
+const query = `
+  INSERT INTO actividades (titulo, descripcion, puntos_recompensa, modalidad, limite_participantes, fecha_publicacion, hora_actividad, lugar, personas_por_equipo, estado) 
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'disponible') RETURNING *`;
+
     const values = [titulo, descripcion, puntos_recompensa, modalidad, limite_participantes, fecha_publicacion, hora_actividad, lugar, personas_por_equipo || 1];
     
     const nuevaActividad = await db.query(query, values);
-    res.status(201).json({ message: "Actividad creada", actividad: nuevaActividad.rows[0] });
+
+    // 2. 🔥 REGISTRO EN BITÁCORA DE AUDITORÍA
+    // Usamos el 'id_admin' y el 'titulo' para que la bitácora sea clara
+    const queryLog = `
+      INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) 
+      VALUES ($1, $2, $3)`;
+    
+    await db.query(queryLog, [
+      id_admin, 
+      `📝 Creó la misión: "${titulo}" (${puntos_recompensa} pts)`, 
+      'crear'
+    ]);
+
+    // 3. Respuesta al frontend
+    res.status(201).json({ 
+      message: "Actividad creada y registrada en bitácora", 
+      actividad: nuevaActividad.rows[0] 
+    });
+
   } catch (error) {
-    console.error(error);
+    console.error("Error en crearNuevaActividad:", error);
     res.status(500).json({ message: "Error al crear actividad" });
+  }
+};
+
+const eliminarActividad = async (req, res) => {
+  const { id } = req.params; // El ID de la actividad viene en la URL
+  const id_admin = req.usuarioId;
+
+  try {
+    // 1. Primero buscamos el nombre de la actividad antes de borrarla
+    const buscar = await db.query("SELECT titulo FROM actividades WHERE id_actividad = $1", [id]);
+    
+    if (buscar.rows.length === 0) {
+      return res.status(404).json({ message: "La actividad no existe" });
+    }
+
+    const tituloActividad = buscar.rows[0].titulo;
+
+    // 2. Eliminamos la actividad
+    await db.query("DELETE FROM actividades WHERE id_actividad = $1", [id]);
+
+    // 3. 🔥 REGISTRO EN BITÁCORA
+    await db.query(
+      "INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) VALUES ($1, $2, $3)",
+      [id_admin, `🗑️ Eliminó la misión: "${tituloActividad}"`, 'rechazar'] 
+      // Usamos 'rechazar' para que salga el icono rojo en tu Home
+    );
+
+    res.json({ message: "Actividad eliminada correctamente" });
+
+  } catch (error) {
+    console.error("Error al eliminar:", error);
+    res.status(500).json({ message: "No se pudo eliminar. Verifica si tiene evidencias ligadas." });
   }
 };
 
 const listarPendientes = async (req, res) => {
   try {
     const query = `
-      SELECT e.*, u.nombre_usuario, a.titulo, a.puntos_recompensa 
+      SELECT 
+        e.id_evidencia, 
+        e.id_usuario, 
+        e.foto_url, 
+        e.comentario, 
+        e.estado,
+        u.nombre_usuario, 
+        a.titulo, 
+        a.puntos_recompensa,
+        a.id_actividad  -- <--- ¡ESTA COLUMNA ES LA QUE FALTABA!
       FROM evidencias e
       JOIN usuarios u ON e.id_usuario = u.id
       JOIN actividades a ON e.id_actividad = a.id_actividad
-      WHERE e.estado = 'pendiente'`;
+      WHERE e.estado = 'pendiente'
+    `;
     const result = await db.query(query);
     res.json(result.rows);
   } catch (error) {
-    res.status(500).json({ message: "Error al listar pendientes" });
+    console.error("Error al listar:", error);
+    res.status(500).json({ message: "Error al cargar la tabla" });
   }
 };
 
@@ -232,6 +321,17 @@ const validarEvidencia = async (req, res) => {
     res.status(500).json({ message: "Error al validar la evidencia" });
   }
 };
+
+const registrarAuditoria = async (idAdmin, mensaje, tipo) => {
+  try {
+    await db.query(
+      "INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) VALUES ($1, $2, $3)",
+      [idAdmin, mensaje, tipo]
+    );
+  } catch (err) {
+    console.error("Error al registrar auditoría:", err);
+  }
+};
 // 2. Verifica que estos nombres sean los mismos que definiste arriba
 module.exports = { 
   listarActividades, 
@@ -244,5 +344,7 @@ module.exports = {
   obtenerMisInscripciones,
   inscribirUsuario,
   verificarCelebracion,
-  validarEvidencia
-};
+  validarEvidencia, 
+  registrarAuditoria,
+  eliminarActividad
+};          

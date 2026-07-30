@@ -1,12 +1,19 @@
-const db = require("../config/db");
+const express = require("express");
+const router = express.Router();
+const db = require("../config/db"); // Asegúrate que la ruta a db sea correcta
+const { verificarToken } = require("../middlewares/auth.middleware");
+const { aprobarActividadYFinalizar } = require("../controllers/admin.controller");
 
-// Ruta para obtener la lista de participantes agrupada por actividad
-router.get('/admin/participantes-actividades', async (req, res) => {
+// 1. Ruta para aprobar (la lógica pesada vive en el controlador)
+router.post("/aprobar-actividad", verificarToken, aprobarActividadYFinalizar);
+
+// 2. Ruta para obtener la lista de participantes (Lógica aquí mismo)
+router.get('/participantes-actividades', verificarToken, async (req, res) => {
     try {
+        // Traemos los datos de tu vista
         const query = 'SELECT * FROM vista_participantes_actividad ORDER BY fecha_publicacion DESC';
         const result = await db.query(query);
 
-        // Agrupamos para que el Frontend reciba una tarjeta por actividad
         const agrupado = result.rows.reduce((acc, current) => {
             const { id_actividad, actividad_titulo, fecha_publicacion, usuario_nombre, usuario_correo, completada } = current;
             
@@ -31,7 +38,9 @@ router.get('/admin/participantes-actividades', async (req, res) => {
 
         res.json(Object.values(agrupado));
     } catch (err) {
-        console.error(err.message);
+        console.error("Error en backend:", err.message);
         res.status(500).send("Error al obtener los participantes");
     }
 });
+
+module.exports = router;

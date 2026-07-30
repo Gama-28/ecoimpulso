@@ -16,34 +16,31 @@ function RankingPage() {
 
 useEffect(() => {
   const cargarDatos = async () => {
-    // ESTE ES EL MURO: Si no es modo histórico y el mes no está listo, NO HAGAS NADA
-    if (!modoHistorico && (!filtro.mes || filtro.mes === 'undefined')) {
-        console.log("Petición bloqueada para evitar datos fantasmas");
-        return;
-    }
+    // Evitamos peticiones si los datos no están listos
+    if (!modoHistorico && (!filtro.mes || filtro.mes === 'undefined')) return;
 
     setLoading(true);
     try {
       const url = "http://localhost:3000/api/auth/ranking";
+      // Pasamos los parámetros solo si no es histórico
       const params = !modoHistorico ? { mes: filtro.mes, anio: filtro.anio } : {};
 
-      console.log("Enviando petición oficial:", params); // Verás esto una sola vez
       const res = await axios.get(url, { params });
       setRanking(res.data); 
     } catch (err) {
-      console.error("Error al cargar", err);
+      console.error("Error al cargar ranking", err);
     } finally {
       setLoading(false);
     }
   };
   cargarDatos();
-}, [filtro.mes, modoHistorico]); // Solo reacciona a cambios reales
+}, [filtro.mes, filtro.anio, modoHistorico]); // <-- Añadido filtro.anio
 
   return (
     <div className="container mt-5 pt-5">
       <div className="text-center mb-5">
-        <h2 className="fw-bold display-5" style={{ color: '#1b4332' }}>🏆 Ranking de Eco-Líderes</h2>
-        <p className="text-muted fs-5">Reconocimiento al impacto ambiental en el campus.</p>
+        <h2 className="fw-bold display-5" style={{ color: '#1b4332' }}>🏆 Top de Eco-Líderes</h2>
+        <p className="text-muted fs-5">Reconocimiento al impacto ambiental.</p>
       </div>
 
       <div className="d-flex justify-content-center flex-wrap gap-3 mb-5">
@@ -79,9 +76,9 @@ useEffect(() => {
           ) : ranking.length === 0 ? (
             <div className="text-center p-5 bg-white rounded shadow-sm border animate__animated animate__fadeIn">
               <span style={{ fontSize: '50px' }}>🌿</span>
-              <h4 className="fw-bold mt-3" style={{ color: '#1b4332' }}>¡Pizarra Limpia!</h4>
+              <h4 className="fw-bold mt-3" style={{ color: '#1b4332' }}>¡Sin registros!</h4>
               <p className="text-muted">Aún no hay ecopuntos registrados en este periodo.</p>
-              <small className="text-success fw-bold">¡Sé el primero en liderar el campus Tulancingo!</small>
+              <small className="text-success fw-bold">¡Sé el primero en liderar!</small>
             </div>
           ) : (
             <RankingPuntos usuarios={ranking} />

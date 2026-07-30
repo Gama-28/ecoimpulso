@@ -53,16 +53,41 @@ const canjearRecompensa = async (req, res) => {
     }
 };
 
-// Función para crear producto
+// Función para crear producto con REGISTRO EN BITÁCORA
 const crearRecompensa = async (req, res) => {
   try {
     const { nombre, descripcion, costo_puntos, stock } = req.body;
+    
+    // 1. Extraemos el ID del admin (viene del middleware verificarToken)
+    const id_admin = req.usuarioId; 
+
+    // 2. Insertar el producto en la tabla de recompensas
     const query = `
       INSERT INTO recompensas (nombre, descripcion, costo_puntos, stock) 
       VALUES ($1, $2, $3, $4) RETURNING *`;
+    
     const result = await db.query(query, [nombre, descripcion, costo_puntos, stock]);
-    res.status(201).json({ recompensa: result.rows[0] });
+
+    // 3. 🔥 LO NUEVO: Registrar la acción en la Bitácora de Auditoría
+    // Esto es lo que aparecerá en tu Home verde
+    const logQuery = `
+      INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) 
+      VALUES ($1, $2, $3)`;
+    
+    await db.query(logQuery, [
+      id_admin, 
+      `🛍️ Publicó nuevo producto: "${nombre}" (${costo_puntos} pts)`, 
+      'tienda'
+    ]);
+
+    // 4. Respuesta al frontend
+    res.status(201).json({ 
+      message: "Producto creado y registrado en bitácora",
+      recompensa: result.rows[0] 
+    });
+
   } catch (error) {
+    console.error("Error en crearRecompensa:", error);
     res.status(500).json({ message: "Error al crear producto" });
   }
 };
@@ -121,10 +146,22 @@ const confirmarEntregaConFoto = async (req, res) => {
   }
 };
 
+const registrarAuditoria = async (idAdmin, mensaje, tipo) => {
+  try {
+    await db.query(
+      "INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) VALUES ($1, $2, $3)",
+      [idAdmin, mensaje, tipo]
+    );
+  } catch (err) {
+    console.error("Error al registrar auditoría:", err);
+  }
+};
+
 module.exports = { 
     listarRecompensas, 
     canjearRecompensa, 
     crearRecompensa, 
     actualizarRecompensa,
-    confirmarEntregaConFoto
+    confirmarEntregaConFoto,
+    registrarAuditoria
 };

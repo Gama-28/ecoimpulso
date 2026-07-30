@@ -34,6 +34,7 @@ const upload = multer({ storage: storage }); // ¡Aquí se define 'upload'!
 router.get("/", listarRecompensas);
 router.post("/canjear", verificarToken, canjearRecompensa);
 
+
 // Esta es la línea que fallaba porque no conocía 'crearRecompensa'
 router.post("/crear", verificarToken, esAdmin, crearRecompensa);
 

@@ -83,3 +83,9 @@ body {
   border-radius: 50%;
   box-shadow: 0 4px 10px rgba(0,0,0,0.1);
 }
+
+.hover-opacity-100:hover {
+  opacity: 1 !important;
+  transform: translateX(5px);
+  transition: all 0.3s ease;
+}

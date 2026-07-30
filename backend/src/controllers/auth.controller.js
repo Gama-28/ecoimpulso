@@ -184,6 +184,61 @@ const eliminarCuenta = async (req, res) => {
     res.status(500).json({ message: "Hubo un error al procesar la baja definitiva." });
   }
 };
+const registrarAuditoria = async (idAdmin, mensaje, tipo) => {
+  try {
+    await db.query(
+      "INSERT INTO historial_auditoria (id_admin, accion_texto, tipo) VALUES ($1, $2, $3)",
+      [idAdmin, mensaje, tipo]
+    );
+  } catch (err) {
+    console.error("Error al registrar auditoría:", err);
+  }
+};
+
+const obtenerRanking = async (req, res) => {
+  const { mes, anio } = req.query;
+
+  try {
+    let query = "";
+    let params = [];
+
+    if (mes && anio) {
+      // 🏆 RANKING MENSUAL: Sumamos puntos de actividades aprobadas en ese mes
+      query = `
+        SELECT 
+          u.nombre_usuario as nombre, 
+          SUM(a.puntos_recompensa) as puntos_totales
+        FROM evidencias e
+        JOIN usuarios u ON e.id_usuario = u.id
+        JOIN actividades a ON e.id_actividad = a.id_actividad
+        WHERE e.estado = 'aprobado' 
+          AND EXTRACT(MONTH FROM e.fecha_envio) = $1
+          AND EXTRACT(YEAR FROM e.fecha_envio) = $2
+        GROUP BY u.id, u.nombre_usuario
+        ORDER BY puntos_totales DESC
+        LIMIT 10;
+      `;
+      params = [mes, anio];
+    } else {
+      // 📜 RANKING HISTÓRICO: Puntos acumulados totales
+      query = `
+        SELECT 
+          nombre_usuario as nombre, 
+          puntos_totales
+        FROM usuarios 
+        WHERE rol = 'alumno'
+        ORDER BY puntos_totales DESC
+        LIMIT 10;
+      `;
+    }
+
+    const result = await db.query(query, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error al obtener ranking:", error);
+    res.status(500).json({ message: "Error en el servidor" });
+  }
+};
 
 // No olvides exportar la nueva función
-module.exports = { registro, login, obtenerPerfil, nodemailer, cambiarPassword, transporter, recuperarPassword, eliminarCuenta };
+module.exports = { registro, login, obtenerPerfil, nodemailer, cambiarPassword, transporter, recuperarPassword, eliminarCuenta, registrarAuditoria, obtenerRanking };

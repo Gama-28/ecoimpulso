@@ -9,7 +9,8 @@ const {
   validarActividad,
   listarPendientes,
   crearNuevaActividad,
-  verificarCelebracion,// <--- ¡DEBES IMPORTAR ESTO!
+  verificarCelebracion,
+  eliminarActividad,// <--- ¡DEBES IMPORTAR ESTO!
 } = require("../controllers/actividad.controller");
 
 const { verificarToken } = require("../middlewares/auth.middleware");
@@ -20,6 +21,7 @@ router.get("/", listarActividades);
 router.post("/evidencia", verificarToken, upload.single('foto'), enviarEvidencia);
 router.post("/crear", verificarToken, esAdmin, crearNuevaActividad); //
 router.post("/validar", verificarToken, esAdmin, validarActividad);
+router.delete("/eliminar/:id", verificarToken, esAdmin, eliminarActividad);
 router.get("/pendientes", verificarToken, esAdmin, listarPendientes);
 router.post("/inscribir", verificarToken, inscribirUsuario);
 router.get("/mis-inscripciones", verificarToken, obtenerMisInscripciones);

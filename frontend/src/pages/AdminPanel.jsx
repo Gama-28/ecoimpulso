@@ -65,26 +65,71 @@ function AdminPanel() {
 
   // --- FUNCIONES DE GESTIÓN ---
 
-  const revisarEvidencia = async (id_evidencia, estado, puntos, id_usuario) => {
-    try {
-      await axios.post("http://localhost:3000/api/actividades/validar", 
-        { id_evidencia, estado, puntos, id_usuario }, 
-        { headers: { Authorization: `Bearer ${token}` } }
-      );
+const revisarEvidencia = async (id_evidencia, estado, puntos, id_usuario, id_actividad) => {
+  // 🔍 1. VERIFICACIÓN EN EL NAVEGADOR (Presiona F12 para ver esto)
+  console.log("--- INTENTO DE ENVÍO AL BACKEND ---");
+  console.log("Datos capturados:", { 
+    id_evidencia, 
+    estado, 
+    puntos, 
+    id_usuario, 
+    id_actividad 
+  });
+
+  // Si id_actividad es undefined, el backend fallará. Detenemos aquí si es el caso.
+  if (!id_actividad && estado === 'aprobado') {
+    console.error("❌ ERROR: id_actividad es UNDEFINED. Revisa el mapeo de tu tabla.");
+    Swal.fire("Error de Datos", "No se detectó el ID de la actividad asociada.", "warning");
+    return;
+  }
+
+  try {
+    const respuesta = await axios.post("http://localhost:3000/api/admin/aprobar-actividad", 
+      { id_evidencia, estado, puntos, id_usuario, id_actividad },
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    
+    // 🔍 2. VERIFICACIÓN DE RESPUESTA EXITOSA
+    console.log("✅ RESPUESTA DEL SERVIDOR:", respuesta.data);
+
+    if (estado === 'aprobado') {
+      confetti({ 
+        particleCount: 150, 
+        spread: 70, 
+        origin: { y: 0.6 }, 
+        colors: ['#2d6a4f', '#52b788', '#95d5b2'] 
+      });
       
-      if (estado === 'aprobado') {
-        confetti({ particleCount: 150, spread: 70, origin: { y: 0.6 }, colors: ['#2d6a4f', '#52b788', '#95d5b2'] });
-        Swal.fire({ title: "¡Puntos Otorgados! 🌿", icon: "success", confirmButtonColor: '#2d6a4f' });
-        
-        // Actualizar estadísticas inmediatamente tras aprobar
-        const resStats = await axios.get("http://localhost:3000/api/auth/admin/stats", {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        setStats(resStats.data);
-      }
-      setEvidencias(evidencias.filter(ev => ev.id_evidencia !== id_evidencia));
-    } catch (error) { Swal.fire("Error", "Fallo al validar.", "error"); }
-  };
+      Swal.fire({ 
+        title: "¡Puntos Otorgados! 🌿", 
+        text: "La actividad ha sido finalizada y retirada de la lista.", 
+        icon: "success", 
+        confirmButtonColor: '#2d6a4f' 
+      });
+      
+      const resStats = await axios.get("http://localhost:3000/api/auth/admin/stats", {
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      setStats(resStats.data);
+    }
+
+    setEvidencias(evidencias.filter(ev => ev.id_evidencia !== id_evidencia));
+
+  } catch (error) { 
+    // 🔍 3. VERIFICACIÓN DE ERROR DETALLADO
+    console.error("❌ ERROR EN LA PETICIÓN:");
+    if (error.response) {
+      // El servidor respondió con un código de error (404, 500, etc.)
+      console.error("Data del error:", error.response.data);
+      console.error("Status del error:", error.response.status);
+    } else {
+      // El servidor ni siquiera respondió (CORS, servidor apagado, etc.)
+      console.error("Mensaje de error:", error.message);
+    }
+    
+    Swal.fire("Error", "Fallo al validar o finalizar actividad.", "error"); 
+  }
+};
 
   const validarEntregaConClave = async (id_canje, claveCorrecta) => {
     const { value: claveIngresada } = await Swal.fire({
@@ -154,53 +199,160 @@ function AdminPanel() {
     } catch (error) { Swal.fire("Error", "No se pudo crear.", "error"); }
   };
 
-  const editarProducto = async (prod) => {
-    const { value: formValues } = await Swal.fire({
-      title: `Editar: ${prod.nombre}`,
-      html: `<label>Nombre</label><input id="swal-nombre" class="swal2-input" value="${prod.nombre}">` +
-            `<label>Stock</label><input id="swal-stock" type="number" class="swal2-input" value="${prod.stock}">` +
-            `<label>Costo</label><input id="swal-costo" type="number" class="swal2-input" value="${prod.costo_puntos}">`,
-      preConfirm: () => ({
-        nombre: document.getElementById('swal-nombre').value,
-        stock: document.getElementById('swal-stock').value,
-        costo_puntos: document.getElementById('swal-costo').value
-      })
-    });
-    if (formValues) {
-      try {
-        await axios.put(`http://localhost:3000/api/tienda/editar/${prod.id_recompensa}`, formValues, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        Swal.fire("¡Éxito!", "Actualizado", "success");
-        const res = await axios.get("http://localhost:3000/api/tienda");
-        setRecompensas(res.data);
-      } catch (err) { Swal.fire("Error", "Error al editar.", "error"); }
-    }
-  };
+const editarActividad = async (act) => {
+  const { value: formValues } = await Swal.fire({
+    title: `Editar: ${act.titulo}`,
+    width: '600px',
+    html: `
+      <div class="container-fluid text-start">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label fw-bold small text-muted">Lugar</label>
+            <input id="edit-lugar" class="form-control bg-light border-0 py-2" value="${act.lugar || ''}">
+          </div>
 
-  const editarActividad = async (act) => {
-    const { value: formValues } = await Swal.fire({
-      title: `Editar: ${act.titulo}`,
-      html: `<label class="fw-bold">Lugar</label><input id="edit-lugar" class="swal2-input" value="${act.lugar || ''}">` +
-            `<label class="fw-bold">Puntos</label><input id="edit-puntos" type="number" class="swal2-input" value="${act.puntos_recompensa}">` +
-            `<label class="fw-bold">Cupo</label><input id="edit-cupo" type="number" class="swal2-input" value="${act.limite_participantes}">` +
-            `<label class="fw-bold">Descripción</label><textarea id="edit-desc" class="swal2-textarea">${act.descripcion}</textarea>`,
-      preConfirm: () => ({
-        lugar: document.getElementById('edit-lugar').value,
-        puntos_recompensa: document.getElementById('edit-puntos').value,
-        limite_participantes: document.getElementById('edit-cupo').value,
-        descripcion: document.getElementById('edit-desc').value
-      })
-    });
-    if (formValues) {
-      try {
-        await axios.put(`http://localhost:3000/api/actividades/editar/${act.id_actividad}`, formValues, { headers: { Authorization: `Bearer ${token}` } });
-        Swal.fire("¡Actualizado!", "Misión modificada.", "success");
-        const res = await axios.get("http://localhost:3000/api/actividades");
-        setActividades(res.data);
-      } catch (err) { Swal.fire("Error", "No se pudo actualizar.", "error"); }
+          <div class="col-md-6">
+            <label class="form-label fw-bold small text-muted">Puntos de Recompensa</label>
+            <input id="edit-puntos" type="number" class="form-control bg-light border-0 py-2" value="${act.puntos_recompensa}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold small text-muted">Cupo Máximo</label>
+            <input id="edit-cupo" type="number" class="form-control bg-light border-0 py-2" value="${act.limite_participantes}">
+          </div>
+
+          <div class="col-12 mt-3">
+            <label class="form-label fw-bold small text-muted">Descripción de la Actividad</label>
+            <textarea id="edit-desc" class="form-control bg-light border-0" rows="3" style="resize: none;">${act.descripcion}</textarea>
+          </div>
+        </div>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'Guardar Cambios',
+    confirmButtonColor: '#1b4332',
+    cancelButtonText: 'Cancelar',
+    preConfirm: () => {
+      const lugar = document.getElementById('edit-lugar').value;
+      const puntos = document.getElementById('edit-puntos').value;
+      const cupo = document.getElementById('edit-cupo').value;
+      const desc = document.getElementById('edit-desc').value;
+
+      if (!lugar || !puntos || !cupo || !desc) {
+        Swal.showValidationMessage('Por favor completa todos los campos');
+        return false;
+      }
+
+      return {
+        lugar: lugar,
+        puntos_recompensa: puntos,
+        limite_participantes: cupo,
+        descripcion: desc
+      };
     }
-  };
+  });
+
+  if (formValues) {
+    try {
+      await axios.put(`http://localhost:3000/api/actividades/editar/${act.id_actividad}`, formValues, { 
+        headers: { Authorization: `Bearer ${token}` } 
+      });
+      Swal.fire({
+        title: "¡Listo!",
+        text: "Cambios guardados correctamente.",
+        icon: "success",
+        confirmButtonColor: '#1b4332'
+      });
+      const res = await axios.get("http://localhost:3000/api/actividades");
+      setActividades(res.data);
+    } catch (err) { 
+      Swal.fire("Error", "No se pudo actualizar.", "error"); 
+    }
+  }
+};
+
+const editarProducto = async (prod) => {
+  const { value: formValues } = await Swal.fire({
+    title: `Editar: ${prod.nombre}`,
+    width: '600px',
+    html: `
+      <div class="container-fluid text-start">
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-label fw-bold small text-muted">Nombre del Artículo</label>
+            <input id="edit-nombre" class="form-control bg-light border-0 py-2" value="${prod.nombre}">
+          </div>
+
+          <div class="col-md-6">
+            <label class="form-label fw-bold small text-muted">Costo (Ecopuntos)</label>
+            <input id="edit-costo" type="number" class="form-control bg-light border-0 py-2" value="${prod.costo_puntos}">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label fw-bold small text-muted">Stock Disponible</label>
+            <input id="edit-stock" type="number" class="form-control bg-light border-0 py-2" value="${prod.stock}">
+          </div>
+
+          <div class="col-12 mt-3">
+            <label class="form-label fw-bold small text-muted">Descripción del Producto</label>
+            <textarea id="edit-desc-prod" class="form-control bg-light border-0" rows="3" style="resize: none;">${prod.descripcion}</textarea>
+          </div>
+        </div>
+      </div>
+    `,
+    showCancelButton: true,
+    confirmButtonText: 'Guardar Cambios',
+    confirmButtonColor: '#1b4332',
+    cancelButtonText: 'Cancelar',
+    preConfirm: () => {
+      // Capturamos los valores de los inputs del SweetAlert
+      const nombre = document.getElementById('edit-nombre').value;
+      const costo_puntos = document.getElementById('edit-costo').value;
+      const stock = document.getElementById('edit-stock').value;
+      const descripcion = document.getElementById('edit-desc-prod').value;
+
+      if (!nombre || !costo_puntos || !stock || !descripcion) {
+        Swal.showValidationMessage('Por favor completa todos los campos');
+        return false;
+      }
+
+      // IMPORTANTE: Los nombres de estas llaves deben coincidir con lo que recibe tu backend
+      return {
+        nombre,
+        costo_puntos,
+        stock,
+        descripcion
+      };
+    }
+  });
+
+  if (formValues) {
+    try {
+      // 1. URL CORREGIDA: Eliminamos "/editar" para que coincida con la ruta base de la API
+      // 2. Usamos el ID de la recompensa que viene del objeto 'prod'
+      await axios.put(`http://localhost:3000/api/recompensas/editar/${prod.id_recompensa}`, formValues, { 
+        headers: { Authorization: `Bearer ${token}` } 
+      });
+      
+      Swal.fire({
+        title: "¡Actualizado!",
+        text: "Producto modificado con éxito.",
+        icon: "success",
+        confirmButtonColor: '#1b4332'
+      });
+
+      // 3. Refrescar la lista de la tienda (Asegúrate de que esta función/res exista)
+      const res = await axios.get("http://localhost:3000/api/recompensas");
+      setRecompensas(res.data);
+
+    } catch (err) { 
+      console.error("Error al actualizar:", err.response);
+      Swal.fire({
+        icon: "error",
+        title: "Error de actualización",
+        text: err.response?.data?.message || "No se pudo conectar con el servidor."
+      });
+    }
+  }
+};
 
   const verImagenCompleta = (url, titulo) => {
     Swal.fire({ title: titulo, imageUrl: url, width: 'auto', showConfirmButton: false, showCloseButton: true });
@@ -250,7 +402,7 @@ function AdminPanel() {
             </form>
           </div>
           <div className="card shadow p-4 border-0 mt-4">
-            <h4 className="text-secondary mb-3 fw-bold">📋 Misiones Activas</h4>
+            <h4 className="text-secondary mb-3 fw-bold">📋 Actividades Activas</h4>
             <div className="table-responsive">
               <table className="table table-hover align-middle">
                 <thead><tr><th>Título</th><th>Lugar</th><th>Puntos</th><th>Cupo</th><th>Acción</th></tr></thead>
@@ -345,20 +497,39 @@ function AdminPanel() {
           <h4 className="text-warning mb-4 fw-bold">🔔 Evidencias por Validar</h4>
           {evidencias.length === 0 && <p className="text-muted text-center py-5">No hay evidencias pendientes. ☕</p>}
           <div className="row">
-            {evidencias.map(ev => (
-              <div className="col-md-6 mb-4" key={ev.id_evidencia}>
-                <div className="card border-0 shadow-sm p-3 h-100 text-center">
-                  <img src={`http://localhost:3000/uploads/evidencias/${ev.foto_url}`} className="img-fluid rounded mb-2 shadow-sm" style={{maxHeight: "200px", objectFit: "cover", cursor: "zoom-in"}} onClick={() => verImagenCompleta(`http://localhost:3000/uploads/evidencias/${ev.foto_url}`, ev.titulo)} alt="Evidencia" />
-                  <h6>Usuario: <span className="text-muted fw-normal">{ev.nombre_usuario}</span></h6>
-                  <h6>Actividad: <span className="text-muted fw-normal">{ev.titulo}</span></h6>
-                  <p className="small text-secondary bg-light p-2 rounded">"{ev.comentario}"</p>
-                  <div className="d-flex gap-2 mt-3">
-                    <button className="btn btn-success btn-sm flex-grow-1 fw-bold" onClick={() => revisarEvidencia(ev.id_evidencia, 'aprobado', ev.puntos_recompensa, ev.id_usuario)}>Aprobar</button>
-                    <button className="btn btn-danger btn-sm flex-grow-1 fw-bold" onClick={() => revisarEvidencia(ev.id_evidencia, 'rechazado')}>Rechazar</button>
-                  </div>
-                </div>
-              </div>
-            ))}
+{evidencias.map(ev => (
+  <div className="col-md-6 mb-4" key={ev.id_evidencia}>
+    <div className="card border-0 shadow-sm p-3 h-100 text-center">
+      <img 
+        src={`http://localhost:3000/uploads/evidencias/${ev.foto_url}`} 
+        className="img-fluid rounded mb-2 shadow-sm" 
+        style={{maxHeight: "200px", objectFit: "cover", cursor: "zoom-in"}} 
+        onClick={() => verImagenCompleta(`http://localhost:3000/uploads/evidencias/${ev.foto_url}`, ev.titulo)} 
+        alt="Evidencia" 
+      />
+      <h6>Usuario: <span className="text-muted fw-normal">{ev.nombre_usuario}</span></h6>
+      <h6>Actividad: <span className="text-muted fw-normal">{ev.titulo}</span></h6>
+      <p className="small text-secondary bg-light p-2 rounded">"{ev.comentario}"</p>
+      
+      <div className="d-flex gap-2 mt-3">
+        {/* MODIFICADO: Añadimos ev.id_actividad al final */}
+        <button 
+          className="btn btn-success btn-sm flex-grow-1 fw-bold" 
+          onClick={() => revisarEvidencia(ev.id_evidencia, 'aprobado', ev.puntos_recompensa, ev.id_usuario, ev.id_actividad)}
+        >
+          Aprobar
+        </button>
+
+        <button 
+          className="btn btn-danger btn-sm flex-grow-1 fw-bold" 
+          onClick={() => revisarEvidencia(ev.id_evidencia, 'rechazado', 0, ev.id_usuario, ev.id_actividad)}
+        >
+          Rechazar
+        </button>
+      </div>
+    </div>
+  </div>
+))}
           </div>
         </div>
       )}
