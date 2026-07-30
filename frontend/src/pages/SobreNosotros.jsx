@@ -8,7 +8,7 @@ const SobreNosotros = () => {
       <div className="text-center mb-5 animate__animated animate__fadeIn">
         <h1 className="display-4 fw-bold" style={{ color: '#1b4332' }}>Nuestra Misión Verde</h1>
         <p className="lead text-muted mx-auto" style={{ maxWidth: '700px' }}>
-          EcoImpulso nació como un sueño para transformar la relación de los ciudadanos con su entorno natural, empezando por el corazón de nuestra región: Cerro Verde.
+          EcoImpulso nació como un sueño para transformar la relación de los ciudadanos con su entorno natural, empezando por el corazón de nuestra región.
         </p>
       </div>
 
